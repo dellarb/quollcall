@@ -76,6 +76,7 @@ code { font: 500 .875em/1 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
 .login-form { border-top: 2px solid var(--ink); padding-top: 1.25rem; }
 .login-form .alert { margin: 0; }
 .login-form label input, .login-form button { min-height: 3rem; }
+.login-form label.check input { min-height: 0; }
 .login-form label input { font-size: 16px; }
 .login-form button { margin-top: .25rem; }
 

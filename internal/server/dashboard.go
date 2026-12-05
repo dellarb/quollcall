@@ -61,6 +61,8 @@ type dashboardView struct {
 	Feedback                                   []FeedbackItem
 	Message                                    FeedbackItem
 	Tokens                                     []Token
+	Sessions                                   []Session
+	Current                                    string
 	Prev, Next                                 string
 	Ops                                        Operations
 	Destinations                               []Destination
@@ -213,6 +215,32 @@ func (a *Admin) uiRoutes() {
 			return err
 		}
 		return a.html(w, r, dashboardView{Page: "tokens", Title: "API tokens", Tokens: tokens})
+	})
+	register("GET /sessions", func(w http.ResponseWriter, r *http.Request) error {
+		sessions, err := a.store.sessions(r.Context())
+		if err != nil {
+			return err
+		}
+		current, _ := r.Context().Value(sessionIDKey{}).(string)
+		return a.html(w, r, dashboardView{Page: "sessions", Title: "Sessions", Sessions: sessions, Current: current})
+	})
+	register("POST /sessions/{id}/revoke", func(w http.ResponseWriter, r *http.Request) error {
+		if !protocol.ID.MatchString(r.PathValue("id")) {
+			return errInvalid
+		}
+		if err := a.store.revokeSession(r.Context(), r.PathValue("id")); err != nil {
+			return err
+		}
+		http.Redirect(w, r, "/sessions", http.StatusSeeOther)
+		return nil
+	})
+	register("POST /sessions/revoke-others", func(w http.ResponseWriter, r *http.Request) error {
+		current, _ := r.Context().Value(sessionIDKey{}).(string)
+		if err := a.store.revokeSessions(r.Context(), current); err != nil {
+			return err
+		}
+		http.Redirect(w, r, "/sessions", http.StatusSeeOther)
+		return nil
 	})
 	register("POST /products", func(w http.ResponseWriter, r *http.Request) error {
 		p := Product{Slug: strings.TrimSpace(r.PostForm.Get("slug")), Name: strings.TrimSpace(r.PostForm.Get("name"))}

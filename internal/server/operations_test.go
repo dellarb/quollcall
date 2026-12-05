@@ -137,7 +137,7 @@ func TestNotificationSettingsAndInterruption(t *testing.T) {
 	beginParallel(t)
 	s, _ := fixture(t)
 	a := adminFixture(t, s)
-	browser := operatorFixture(a)
+	browser := operatorFixture(t, a)
 	cfg := url.Values{"_csrf": {browser.csrf}, "name": {"Fixture"}, "kind": {"webhook"},
 		"url": {"https://notify.example/secret-suffix"}, "secret": {"secret-token"}, "event": {"feedback"}}
 	status(t, a, browser.request("POST", "/products/demo/destinations", cfg), 303, "")
@@ -164,7 +164,7 @@ func TestProductSettingsSections(t *testing.T) {
 	beginParallel(t)
 	s, _ := fixture(t)
 	a := adminFixture(t, s)
-	browser := operatorFixture(a)
+	browser := operatorFixture(t, a)
 	sections := []struct{ path, content string }{
 		{"/products/demo/settings", "Save settings"},
 		{"/products/demo/settings/alerts", "Recent alerts"},
@@ -188,7 +188,7 @@ func TestSystemSections(t *testing.T) {
 	beginParallel(t)
 	s, _ := fixture(t)
 	a := adminFixture(t, s)
-	browser := operatorFixture(a)
+	browser := operatorFixture(t, a)
 	sections := []struct{ path, content string }{
 		{"/system", "Back up now"},
 		{"/system/connectors", "No connectors yet."},
@@ -215,7 +215,7 @@ func TestSharedAlertConnectors(t *testing.T) {
 	addProduct(t, s, "pinned", Settings{Proof: ptr(0)})
 	addProduct(t, s, "legacy", Settings{Proof: ptr(0)})
 	a := adminFixture(t, s)
-	browser := operatorFixture(a)
+	browser := operatorFixture(t, a)
 	post := func(path string, fields url.Values, want int) {
 		fields.Set("_csrf", browser.csrf)
 		status(t, a, browser.request("POST", path, fields), want, "")
@@ -329,7 +329,7 @@ func TestTelegramConnectorSettings(t *testing.T) {
 	beginParallel(t)
 	s, _ := fixture(t)
 	a := adminFixture(t, s)
-	browser := operatorFixture(a)
+	browser := operatorFixture(t, a)
 	form := url.Values{"_csrf": {browser.csrf}, "name": {"Telegram"}, "kind": {"webhook"},
 		"url": {"https://notify.example/private-endpoint"}, "secret": {"123:old-secret"}}
 	const settings = "/system/connectors"

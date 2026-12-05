@@ -221,6 +221,7 @@ func (s *Store) retain(ctx context.Context) error {
 		{`DELETE FROM admissions WHERE rowid IN (SELECT rowid FROM admissions WHERE received<=? ORDER BY received LIMIT 10000)`, now - time.Hour.Milliseconds()},
 		{`DELETE FROM notification_deliveries WHERE rowid IN (SELECT rowid FROM notification_deliveries WHERE created<=? ORDER BY created LIMIT 1000)`, now - 90*dayMS},
 		{`DELETE FROM admin_tokens WHERE min(coalesce(expires,9223372036854775807),coalesce(revoked,9223372036854775807))<?`, now - 30*dayMS},
+		{`DELETE FROM admin_sessions WHERE min(idle_expires,expires)<=?`, now},
 	} {
 		if _, err := tx.ExecContext(ctx, q.sql, q.cutoff); err != nil {
 			return err

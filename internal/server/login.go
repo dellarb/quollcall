@@ -3,78 +3,26 @@
 package server
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"path"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/dellarb/quollcall/protocol"
 )
 
-const (
-	sessionCookie = "quollcall_session"
-	loginCookie   = "quollcall_login"
-	sessionTTL    = 8 * time.Hour
-	maxSessions   = 256
-)
-
 type sessionCSRFKey struct{}
+
+// sessionIDKey carries the row id of the browser session that made the
+// request, so the sessions page can mark it.
+type sessionIDKey struct{}
 
 // sessionWriteKey marks a Bearer-authenticated dashboard request with the
 // token's access level: true for read and write, false for read only.
 type sessionWriteKey struct{}
-
-type operatorSession struct {
-	csrf    string
-	expires time.Time
-}
-
-type operatorSessions struct {
-	mu      sync.Mutex
-	entries map[string]operatorSession
-}
-
-func (s *operatorSessions) start(now time.Time) string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.entries == nil {
-		s.entries = make(map[string]operatorSession)
-	}
-	for id, session := range s.entries {
-		if !now.Before(session.expires) {
-			delete(s.entries, id)
-		}
-	}
-	if len(s.entries) >= maxSessions {
-		return ""
-	}
-	id := protocol.RandomID()
-	s.entries[id] = operatorSession{csrf: protocol.RandomID(), expires: now.Add(sessionTTL)}
-	return id
-}
-
-func (s *operatorSessions) csrf(id string) string {
-	if id == "" {
-		return ""
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	session, ok := s.entries[id]
-	if ok && time.Now().Before(session.expires) {
-		return session.csrf
-	}
-	delete(s.entries, id)
-	return ""
-}
-
-func (s *operatorSessions) revoke(id string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	delete(s.entries, id)
-}
 
 func cookieValue(r *http.Request, name string) string {
 	c, err := r.Cookie(name)
@@ -113,7 +61,7 @@ func (a *Admin) login(w http.ResponseWriter, r *http.Request) {
 	status := http.StatusOK
 	switch r.Method {
 	case http.MethodGet, http.MethodHead:
-		if a.sessions.csrf(id) != "" {
+		if csrf, _, err := a.store.session(r.Context(), id); err == nil && csrf != "" {
 			http.Redirect(w, r, view.Next, http.StatusSeeOther)
 			return
 		}
@@ -134,13 +82,28 @@ func (a *Admin) login(w http.ResponseWriter, r *http.Request) {
 		status = a.operator.check(user, r.PostForm.Get("password"))
 		switch status {
 		case http.StatusOK:
-			a.sessions.revoke(id)
-			id = a.sessions.start(time.Now())
-			if id == "" {
+			// A fresh token every time keeps a fixed-up session id worthless.
+			if _, previous, _ := a.store.session(r.Context(), id); previous != "" {
+				if err := a.store.revokeSession(r.Context(), previous); err != nil {
+					adminError(w, err, false)
+					return
+				}
+			}
+			policy, age := sessionShort, 0
+			if r.PostForm.Get("remember") != "" {
+				policy, age = sessionLong, int(sessionLong.absolute/time.Second)
+			}
+			agent, address := sessionClient(r)
+			id, err := a.store.createSession(r.Context(), policy, agent, address)
+			if err != nil {
+				if !errors.Is(err, errFull) {
+					adminError(w, err, false)
+					return
+				}
 				status, view.LoginError = http.StatusServiceUnavailable, "Too many active sessions. Sign out on another device or try again later."
 				break
 			}
-			a.setBrowserCookie(w, r, sessionCookie, id, "/", int(sessionTTL/time.Second))
+			a.setBrowserCookie(w, r, sessionCookie, id, "/", age)
 			a.setBrowserCookie(w, r, loginCookie, "", "/login", -1)
 			http.Redirect(w, r, view.Next, http.StatusSeeOther)
 			return

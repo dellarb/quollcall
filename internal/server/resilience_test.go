@@ -134,8 +134,12 @@ func TestMigrateExistingSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
+	files, err := migrations.ReadDir("migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
 	p, err := s.product(context.Background(), "legacy")
-	if err != nil || p.Name != "Prior product" || scalar(t, s, "PRAGMA user_version") != 6 ||
+	if err != nil || p.Name != "Prior product" || scalar(t, s, "PRAGMA user_version") != len(files) ||
 		scalar(t, s, "SELECT count(*) FROM notification_deliveries") != 0 {
 		t.Fatalf("migration lost data %+v %v", p, err)
 	}

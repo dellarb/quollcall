@@ -59,12 +59,19 @@ feedback action accepts at most 200 selected rows.
 
 | Item | Value |
 |---|---|
-| Session lifetime | 8 hours from sign-in, not extended by use |
+| Session lifetime | 12 hours without activity, and at most 24 hours after sign-in |
+| Session lifetime, “Keep me signed in” | 7 days without activity, and at most 30 days after sign-in |
+| Session storage | a database row holding a SHA-256 of the cookie token, so sign-ins survive a restart |
 | Active sessions | 256 (a new sign-in then answers 503) |
 | Sign-in attempts | 30 per 10 seconds, with at most 2 concurrent password checks |
 | Throttled retry | 10 seconds (`Retry-After`) |
 | Sign-in form token | 15 minutes |
-| Sessions | in memory only; a restart signs everyone out |
+| Last-seen accuracy | written at most once a minute per session |
+
+The **Sessions** page lists every sign-in with its device, address and times,
+and can sign out one session, all others, or (from the header) the current one.
+Expired rows are pruned by the maintenance cycle. The cookie is a browser-session
+cookie unless “Keep me signed in” was ticked, which makes it persistent.
 
 `QUOLLCALL_ADMIN_HASH` must be an Argon2id hash with memory 32,768–131,072
 KiB, iterations 1–6 and parallelism 1–4. `quollcall hash-password` produces

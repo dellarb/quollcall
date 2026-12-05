@@ -11,6 +11,7 @@
 <label for="login-password">Password
 <input id="login-password" type="password" name="password" autocomplete="current-password" required maxlength="1024"{{if .LoginError}} aria-describedby="login-error"{{end}}>
 </label>
+<label class="check"><input type="checkbox" name="remember" value="1"> Keep me signed in on this device</label>
 <button type="submit">Sign in</button>
 </form>
 {{end}}

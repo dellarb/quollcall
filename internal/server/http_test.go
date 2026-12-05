@@ -35,7 +35,7 @@ func TestPublicRootRedirect(t *testing.T) {
 	beginParallel(t)
 	s, _ := fixture(t)
 	a := adminFixture(t, s)
-	browser := operatorFixture(a)
+	browser := operatorFixture(t, a)
 	public := Public(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(201) }, s)
 	status(t, public, httptest.NewRequest("GET", "/", nil), 404, "")
 	form := url.Values{"_csrf": {browser.csrf}, "url": {"https://example.com/welcome?from=quoll"}}

@@ -95,3 +95,8 @@ answers 403 `read_only_token` rather than a generic failure. A browser without
 a sign-in session still gets the sign-in page. A read/write token sees the
 writable dashboard, including its API token page, so treat one as an operator
 credential. Sessions and sign-in throttling are described in [limits](limits.md).
+
+The **Sessions** page lists the browsers currently signed in, with their
+device, address and times, and can end any of them. Sign-ins are stored in the
+database — only a SHA-256 of each cookie token — so a restart no longer signs
+the operator out. Expired rows are pruned by the maintenance cycle.

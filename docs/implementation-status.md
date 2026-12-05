@@ -295,3 +295,24 @@ No test, assertion or bound was changed to fit a document. Two behaviours were
 left as they are and documented instead of changed: a read/write token can
 manage tokens through the dashboard, and a product's registration budget is
 shared server-wide.
+
+## Milestone: sessions in the database
+
+- Browser sign-ins moved from an in-memory map to an `admin_sessions` table, so a
+  restart no longer signs the operator out. The cookie still carries a 32-hex
+  random token, but only its SHA-256 is stored, as with API tokens.
+- A session now ends after 12 hours without activity and at most 24 hours after
+  sign-in. A new "Keep me signed in" box on the sign-in form gives a persistent
+  cookie with a 7-day sliding idle window under a 30-day ceiling.
+- The dashboard gained a **Sessions** page: device, address, sign-in time, last
+  seen and latest end for every sign-in, with per-row sign-out and a "Sign out
+  every other device" action. A read-only API token sees the page without its
+  controls. Expired rows are pruned in the maintenance cycle.
+- Last-seen writes are throttled to one a minute per session so browsing does not
+  turn every page load into a SQLite write. The 256-session cap is enforced at
+  insert, answering 503 as before.
+- Docker `go build`, `go vet` and the test suite passed (48 passed, three
+  opt-in tests skipped). The new tests cover restart persistence, sliding idle
+  expiry against the absolute cap, the session cap, revocation, pruning, and the
+  read-only token view. Rendering was reviewed in the template only; this
+  milestone had no browser session for a screenshot review.

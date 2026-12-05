@@ -3,6 +3,7 @@
 package server
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -24,7 +25,7 @@ func responseCookie(t *testing.T, w *httptest.ResponseRecorder, name string) *ht
 
 func TestOperatorSignIn(t *testing.T) {
 	beginParallel(t)
-	s, _ := fixture(t)
+	s, now := fixture(t)
 	a := adminFixture(t, s)
 	target := "/products/demo/feedback?status=new&limit=20"
 	request := formRequest("GET", target, nil)
@@ -77,13 +78,20 @@ func TestOperatorSignIn(t *testing.T) {
 	w = call(a, r)
 	session := responseCookie(t, w, sessionCookie)
 	if w.Code != 303 || w.Header().Get("Location") != target || !session.HttpOnly || !session.Secure ||
-		session.Path != "/" || session.MaxAge != int(sessionTTL/time.Second) || session.SameSite != http.SameSiteLaxMode {
+		session.Path != "/" || session.MaxAge != 0 || session.SameSite != http.SameSiteLaxMode {
 		t.Fatalf("session issued: %d %v", w.Code, w.Header())
 	}
-	browser := operatorBrowser{cookie: session, csrf: a.sessions.csrf(session.Value)}
+	csrf, _, err := s.session(context.Background(), session.Value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if scalar(t, s, `SELECT count(*) FROM admin_sessions WHERE hash=?`, []byte(session.Value)) != 0 {
+		t.Fatal("session stored as a plain token")
+	}
+	browser := operatorBrowser{cookie: session, csrf: csrf}
 	status(t, a, browser.request("GET", target, nil), 200, "No feedback here.")
 	status(t, a, browser.request("GET", "/logout", nil), 405, "")
-	status(t, a, browser.request("POST", "/logout", url.Values{"_csrf": {operatorFixture(a).csrf}}), 403, "invalid csrf")
+	status(t, a, browser.request("POST", "/logout", url.Values{"_csrf": {operatorFixture(t, a).csrf}}), 403, "invalid csrf")
 	status(t, a, browser.request("GET", "/api/v1/admin/products", nil), 401, "invalid_token")
 	w = call(a, browser.request("POST", "/logout", url.Values{"_csrf": {browser.csrf}}))
 	if w.Code != 303 || w.Header().Get("Location") != "/login" || responseCookie(t, w, sessionCookie).MaxAge != -1 {
@@ -95,8 +103,35 @@ func TestOperatorSignIn(t *testing.T) {
 	}
 	status(t, a, browser.request("GET", target, nil), 303, "")
 
-	expired := operatorBrowser{cookie: &http.Cookie{Name: sessionCookie, Value: a.sessions.start(time.Now().Add(-sessionTTL))}}
+	expired := operatorFixture(t, a)
+	s.now = func() time.Time { return now.Add(13 * time.Hour) }
 	status(t, a, expired.request("GET", target, nil), 303, "")
+}
+
+func TestOperatorKeepSignedIn(t *testing.T) {
+	beginParallel(t)
+	s, now := fixture(t)
+	a := adminFixture(t, s)
+	w := call(a, formRequest("GET", "/login", nil))
+	login := responseCookie(t, w, loginCookie)
+	form := url.Values{"_csrf": {login.Value}, "username": {testUser}, "password": {testPassword}, "remember": {"1"}}
+	r := formRequest("POST", "/login", form)
+	r.AddCookie(login)
+	w = call(a, r)
+	session := responseCookie(t, w, sessionCookie)
+	if w.Code != 303 || session.MaxAge != int(sessionLong.absolute/time.Second) {
+		t.Fatalf("remembered session: %d %v", w.Code, w.Header())
+	}
+	csrf, _, err := s.session(context.Background(), session.Value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	browser := operatorBrowser{cookie: session, csrf: csrf}
+	// A day of quiet would end a short session; a remembered one keeps going.
+	s.now = func() time.Time { return now.Add(24 * time.Hour) }
+	status(t, a, browser.request("GET", "/", nil), 200, "Products")
+	s.now = func() time.Time { return now.Add(31 * 24 * time.Hour) }
+	status(t, a, browser.request("GET", "/", nil), 303, "")
 }
 
 func TestOperatorLoginReturnPath(t *testing.T) {

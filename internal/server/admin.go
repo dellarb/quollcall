@@ -19,7 +19,6 @@ import (
 type Admin struct {
 	store       *Store
 	operator    *operatorAuth
-	sessions    operatorSessions
 	origin      string
 	publicURL   string
 	apiMux      *http.ServeMux
@@ -79,17 +78,20 @@ func (a *Admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			adminError(w, err, false)
 			return
 		}
-		a.dashboard(w, r, "", writable)
+		a.dashboard(w, r, dashboardSession{}, writable)
 		return
 	}
-	id := cookieValue(r, sessionCookie)
-	csrf := a.sessions.csrf(id)
-	if csrf == "" {
+	csrf, session, err := a.store.session(ctx, cookieValue(r, sessionCookie))
+	if errors.Is(err, sql.ErrNoRows) {
 		target := "/"
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
 			target = loginTarget(r.URL.RequestURI())
 		}
 		http.Redirect(w, r, "/login?"+url.Values{"next": {target}}.Encode(), http.StatusSeeOther)
+		return
+	}
+	if err != nil {
+		adminError(w, err, false)
 		return
 	}
 	if r.Method == http.MethodPost {
@@ -108,24 +110,34 @@ func (a *Admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
 			return
 		}
-		a.sessions.revoke(id)
+		if err := a.store.revokeSession(ctx, session); err != nil {
+			adminError(w, err, false)
+			return
+		}
 		a.setBrowserCookie(w, r, sessionCookie, "", "/", -1)
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
 		return
 	}
-	a.dashboard(w, r, csrf, true)
+	a.dashboard(w, r, dashboardSession{csrf: csrf, id: session}, true)
 }
+
+// dashboardSession is the browser sign-in behind a request: its CSRF secret and
+// its row id. A Bearer-authenticated request carries the zero value.
+type dashboardSession struct{ csrf, id string }
 
 // dashboard serves the admin UI. A browser sign-in carries a CSRF token and
 // may write; a Bearer token carries neither and writes only when it is writable.
-func (a *Admin) dashboard(w http.ResponseWriter, r *http.Request, csrf string, writable bool) {
+func (a *Admin) dashboard(w http.ResponseWriter, r *http.Request, session dashboardSession, writable bool) {
 	if !writable && r.Method != http.MethodGet && r.Method != http.MethodHead {
 		adminError(w, deny(http.StatusForbidden, "read_only_token"), false)
 		return
 	}
 	ctx := context.WithValue(r.Context(), sessionWriteKey{}, writable)
-	if csrf != "" {
-		ctx = context.WithValue(ctx, sessionCSRFKey{}, csrf)
+	if session.csrf != "" {
+		ctx = context.WithValue(ctx, sessionCSRFKey{}, session.csrf)
+	}
+	if session.id != "" {
+		ctx = context.WithValue(ctx, sessionIDKey{}, session.id)
 	}
 	a.uiMux.ServeHTTP(w, r.WithContext(ctx))
 }

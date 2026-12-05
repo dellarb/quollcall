@@ -19,6 +19,7 @@
 <a href="/" {{if eq .Page "home"}}aria-current="page"{{else if .Base}}aria-current="true"{{end}}>Products</a>
 <a href="/system" {{if eq .Page "system"}}aria-current="page"{{end}}>System</a>
 <a href="/tokens" {{if or (eq .Page "tokens") (eq .Page "secret")}}aria-current="page"{{end}}>API tokens</a>
+<a href="/sessions" {{if eq .Page "sessions"}}aria-current="page"{{end}}>Sessions</a>
 <form method="post" action="/logout">{{template "csrf" .}}<button class="sign-out" type="submit">Sign out</button></form>
 </nav>
 {{end}}
@@ -36,6 +37,7 @@
 {{else if eq .Page "home"}}{{template "home" .}}
 {{else if eq .Page "system"}}{{template "system" .}}
 {{else if eq .Page "tokens"}}{{template "tokens" .}}
+{{else if eq .Page "sessions"}}{{template "sessions" .}}
 {{else if eq .Page "secret"}}{{template "secret" .}}
 {{else if eq .Page "overview"}}{{template "overview" .}}
 {{else if eq .Page "settings"}}{{template "productSettings" .}}
@@ -102,6 +104,30 @@
 <label>Expires (UTC, optional) <input type="date" name="expires"></label>
 <button>Create token</button>
 </form>
+</section>{{end}}
+{{end}}
+
+{{define "sessions"}}
+<h1 class="page-title">Sessions</h1>
+{{if .ReadOnly}}{{template "readOnly" .}}{{end}}
+<p class="muted">Browsers signed in to this dashboard. A session ends after 12 hours without
+activity, or at the latest 24 hours after sign-in; “Keep me signed in” allows 7 days without
+activity, up to 30 days after sign-in.</p>
+{{if .Sessions}}<div class="scroll"><table>
+<thead><tr><th scope="col">Device</th><th scope="col">Address</th><th scope="col">Signed in</th><th scope="col">Last seen</th><th scope="col">Ends at the latest</th><th scope="col"><span class="vh">Action</span></th></tr></thead>
+<tbody>{{range .Sessions}}<tr>
+<td class="strong">{{if .Agent}}{{.Agent}}{{else}}Unknown device{{end}}{{if eq .ID $.Current}} <span class="stamp">This device</span>{{end}}</td>
+<td>{{if .Address}}{{.Address}}{{else}}<span class="muted">Unknown</span>{{end}}</td>
+<td>{{stamp .Created}}</td><td>{{stamp .LastSeen}}</td><td>{{stamp .Expires}}</td>
+<td class="end">{{if not $.ReadOnly}}<form method="post" action="/sessions/{{.ID}}/revoke">{{template "csrf" $}}<button class="small danger">Sign out</button></form>{{end}}</td>
+</tr>{{end}}</tbody></table></div>
+{{else}}<p class="empty">No sessions.</p>{{end}}
+{{if not .ReadOnly}}<section class="section">
+<h2>Other devices</h2>
+<form method="post" action="/sessions/revoke-others" class="inline">
+{{template "csrf" .}}<button class="danger">Sign out every other device</button>
+</form>
+<p class="hint">This keeps the browser you are using now. Use it after changing the operator password or losing a device.</p>
 </section>{{end}}
 {{end}}
 

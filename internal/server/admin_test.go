@@ -51,9 +51,17 @@ type operatorBrowser struct {
 	csrf   string
 }
 
-func operatorFixture(a *Admin) operatorBrowser {
-	id := a.sessions.start(time.Now())
-	return operatorBrowser{cookie: &http.Cookie{Name: sessionCookie, Value: id}, csrf: a.sessions.csrf(id)}
+func operatorFixture(t testing.TB, a *Admin) operatorBrowser {
+	t.Helper()
+	token, err := a.store.createSession(context.Background(), sessionShort, "test browser", "127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	csrf, _, err := a.store.session(context.Background(), token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return operatorBrowser{cookie: &http.Cookie{Name: sessionCookie, Value: token}, csrf: csrf}
 }
 
 func (b operatorBrowser) request(method, path string, form url.Values) *http.Request {
@@ -80,7 +88,7 @@ func TestDashboardManagementAndXSS(t *testing.T) {
 	beginParallel(t)
 	s, now := fixture(t)
 	a := adminFixture(t, s)
-	browser := operatorFixture(a)
+	browser := operatorFixture(t, a)
 	page := call(a, browser.request("GET", "/", nil))
 	if page.Code != 200 || !strings.Contains(page.Body.String(), "Create product") || page.Header().Get("Cache-Control") != "no-store" ||
 		!strings.Contains(page.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'") {
@@ -158,7 +166,7 @@ func TestFeedbackInboxActions(t *testing.T) {
 	beginParallel(t)
 	s, now := fixture(t)
 	a := adminFixture(t, s)
-	browser := operatorFixture(a)
+	browser := operatorFixture(t, a)
 	h, _ := NewIngest(s, "", testLimits)
 	key := newKey(t)
 	status(t, h, signed(t, protocol.FeedbackPath, envelope(t, key, "demo", now, feedbackData), key), 201, "accepted")
@@ -200,7 +208,7 @@ func TestFeedbackInboxSelection(t *testing.T) {
 	beginParallel(t)
 	s, now := fixture(t)
 	a := adminFixture(t, s)
-	browser := operatorFixture(a)
+	browser := operatorFixture(t, a)
 	h, _ := NewIngest(s, "", testLimits)
 	addProduct(t, s, "other", Settings{Proof: ptr(0)})
 	for _, product := range []string{"demo", "demo", "demo", "other"} {
@@ -299,7 +307,7 @@ func TestAdminOriginFallback(t *testing.T) {
 	beginParallel(t)
 	s, _ := fixture(t)
 	a := adminFixture(t, s)
-	browser := operatorFixture(a)
+	browser := operatorFixture(t, a)
 	form := url.Values{"_csrf": {browser.csrf}, "name": {"Fallback"}, "slug": {"fallback"}}
 	for _, tc := range []struct {
 		name, origin, referer string
@@ -329,7 +337,7 @@ func TestAdminWithoutOrigin(t *testing.T) {
 	s, _ := fixture(t)
 	a := adminFixture(t, s)
 	a.origin = ""
-	browser := operatorFixture(a)
+	browser := operatorFixture(t, a)
 	status(t, a, browser.request("GET", "/", nil), 200, "QUOLLCALL_ADMIN_ORIGIN is not set")
 	status(t, a, formRequest("GET", "/login", nil), 200, "QUOLLCALL_ADMIN_ORIGIN is not set")
 	form := url.Values{"name": {"Proxy"}, "slug": {"proxy"}}
@@ -358,7 +366,7 @@ func TestAdminTokensAndScopes(t *testing.T) {
 	beginParallel(t)
 	s, now := fixture(t)
 	a := adminFixture(t, s)
-	browser := operatorFixture(a)
+	browser := operatorFixture(t, a)
 	secretPattern := regexp.MustCompile(`qc_[a-zA-Z0-9_-]{43}`)
 	create := func(name, write string) string {
 		res := call(a, browser.request("POST", "/tokens", url.Values{"_csrf": {browser.csrf}, "name": {name}, "write": {write}}))
@@ -411,7 +419,7 @@ func TestReadOnlyTokenDashboard(t *testing.T) {
 	beginParallel(t)
 	s, _ := fixture(t)
 	a := adminFixture(t, s)
-	browser := operatorFixture(a)
+	browser := operatorFixture(t, a)
 	res := call(a, browser.request("POST", "/tokens", url.Values{"_csrf": {browser.csrf}, "name": {"reader"}, "write": {"0"}}))
 	reader := regexp.MustCompile(`qc_[a-zA-Z0-9_-]{43}`).FindString(res.Body.String())
 	if res.Code != 200 || reader == "" {
