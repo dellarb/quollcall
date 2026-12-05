@@ -24,6 +24,7 @@ var assets embed.FS
 
 var dashboard = template.Must(template.New("dashboard").Funcs(template.FuncMap{
 	"stamp": stamp, "short": func(s string) string { return s[:min(len(s), 12)] },
+	"ago": ago, "now": func() int64 { return time.Now().UnixMilli() },
 	"json": jsonText, "number": number, "bin": binLabel, "join": strings.Join, "value": metricValue,
 	"options": func(values ...string) []string { return values },
 	"settings": func(group string, s, d Settings, readOnly bool) []settingsField {
@@ -789,19 +790,47 @@ func (a *Admin) export(w http.ResponseWriter, r *http.Request, p Product) error 
 }
 
 func stamp(v any) string {
-	var ms int64
-	switch t := v.(type) {
-	case int64:
-		ms = t
-	case *int64:
-		if t != nil {
-			ms = *t
-		}
-	}
+	ms := millis(v)
 	if ms == 0 {
 		return "—"
 	}
 	return time.UnixMilli(ms).UTC().Format("2006-01-02 15:04Z")
+}
+
+// millis reads a millisecond timestamp held as int64 or *int64; 0 means unset.
+func millis(v any) int64 {
+	switch t := v.(type) {
+	case int64:
+		return t
+	case *int64:
+		if t != nil {
+			return *t
+		}
+	}
+	return 0
+}
+
+// ago renders how long before now a millisecond timestamp fell, for example
+// "3m ago". It returns an empty string when there is no timestamp.
+func ago(v any) string {
+	ms := millis(v)
+	if ms == 0 {
+		return ""
+	}
+	d := time.Since(time.UnixMilli(ms))
+	if d < 0 {
+		d = 0
+	}
+	switch {
+	case d < time.Minute:
+		return "just now"
+	case d < time.Hour:
+		return fmt.Sprintf("%dm ago", int(d.Minutes()))
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%dh ago", int(d.Hours()))
+	default:
+		return fmt.Sprintf("%dd ago", int(d.Hours()/24))
+	}
 }
 
 func metricValue(m Measure, definition Metric) string {

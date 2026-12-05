@@ -258,7 +258,7 @@
 {{if .Installations}}<div class="scroll"><table>
 <thead><tr><th scope="col">Installation</th><th scope="col">Name</th><th scope="col">Version</th><th scope="col">Environment</th><th scope="col">Last report</th><th scope="col">Status</th></tr></thead>
 <tbody>{{range .Installations}}<tr {{if or .Blocked .Excluded}}class="cancelled"{{end}}>
-<td><a href="{{$.Base}}/installations/{{.Fingerprint}}"><code>{{short .Fingerprint}}</code></a></td><td>{{.Name}}</td><td>{{.Version}}</td><td>{{.Environment}}</td><td>{{stamp .LastTelemetry}}</td>
+<td><a href="{{$.Base}}/installations/{{.Fingerprint}}"><code>{{short .Fingerprint}}</code></a></td><td>{{.Name}}</td><td>{{.Version}}</td><td>{{.Environment}}</td><td>{{stamp .LastTelemetry}}{{with ago .LastTelemetry}} <span class="muted">{{.}}</span>{{end}}</td>
 <td>{{template "status" .}}</td></tr>{{end}}</tbody></table></div>
 {{else}}<p class="empty">No installations match.</p>{{end}}
 {{template "pageLinks" .}}{{end}}
@@ -274,7 +274,7 @@
 <div><dt>Platform</dt><dd>{{or .Platform "—"}}</dd></div>
 <div><dt>Deployment</dt><dd>{{or .Deployment "—"}}</dd></div>
 <div><dt>First report</dt><dd>{{stamp .FirstTelemetry}}</dd></div>
-<div><dt>Last report</dt><dd>{{stamp .LastTelemetry}}</dd></div>
+<div><dt>Last report</dt><dd>{{stamp .LastTelemetry}}{{with ago .LastTelemetry}} <span class="muted">{{.}}</span>{{end}}</dd></div>
 <div><dt>First contact</dt><dd>{{stamp .FirstContact}}</dd></div>
 <div><dt>Last contact</dt><dd>{{stamp .LastContact}}</dd></div>
 <div><dt>Last feedback</dt><dd>{{if .LastFeedback}}<a href="{{$.Base}}/feedback?fingerprint={{.Fingerprint}}">{{stamp .LastFeedback}}</a>{{else}}—{{end}}</dd></div>

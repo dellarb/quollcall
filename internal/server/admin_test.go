@@ -127,8 +127,12 @@ func TestDashboardManagementAndXSS(t *testing.T) {
 	status(t, a, browser.request("GET", "/products/actual-ui/feedback/1", nil), 200, "operator note")
 	name := url.Values{"_csrf": {csrf[1]}, "op": {"save"}, "name": {"Till <b>3</b>"}}
 	status(t, a, browser.request("POST", "/products/actual-ui/installations/"+fp, name), 303, "")
+	table := call(a, browser.request("GET", "/products/actual-ui/installations", nil))
+	if !strings.Contains(table.Body.String(), "<span class=\"muted\">4d ago</span>") {
+		t.Fatalf("relative report age missing from list: %d %s", table.Code, table.Body)
+	}
 	status(t, a, browser.request("GET", "/products/actual-ui/installations", nil), 200, "Till &lt;b&gt;3&lt;/b&gt;")
-	status(t, a, browser.request("GET", "/products/actual-ui/installations/"+fp, nil), 200, `value="Till &lt;b&gt;3&lt;/b&gt;"`)
+	status(t, a, browser.request("GET", "/products/actual-ui/installations/"+fp, nil), 200, "<span class=\"muted\">4d ago</span>")
 	csv := call(a, browser.request("GET", "/products/actual-ui/export/feedback", nil))
 	if csv.Code != 200 || !strings.Contains(csv.Body.String(), "'=2+2") || !strings.Contains(csv.Header().Get("Content-Type"), "text/csv") {
 		t.Fatalf("CSV formula not escaped: %d %s", csv.Code, csv.Body)
