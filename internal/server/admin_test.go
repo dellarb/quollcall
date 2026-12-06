@@ -86,7 +86,10 @@ func bearerAt(method, path, token, body string) *http.Request {
 
 func TestDashboardManagementAndXSS(t *testing.T) {
 	beginParallel(t)
-	s, now := fixture(t)
+	s, _ := fixture(t)
+	// The dashboard formats age against the wall clock. Stay midway through day four.
+	now := time.Now().UTC().Add(-108 * time.Hour)
+	s.now = func() time.Time { return now }
 	a := adminFixture(t, s)
 	browser := operatorFixture(t, a)
 	page := call(a, browser.request("GET", "/", nil))
