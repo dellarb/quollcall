@@ -28,25 +28,60 @@ discover() {
   cut -f1 "$out/manifest.tsv" >"$out/packages.txt"
   [ -s "$out/manifest.tsv" ] || exit 1
 }
-discover &
-discover_pid=$!
 scratch=$(mktemp -d) || exit 1
-trap 'rm -rf -- "$scratch"' EXIT
+snapshot=
+trap 'rm -rf -- "$scratch"; if [ -n "$snapshot" ]; then rm -rf -- "$snapshot"; fi' EXIT
 mkdir "$scratch/bin"
 build_flags=()
 [ "${QC_RACE:-0}" = 1 ] && build_flags+=(-race)
+if [ "${QC_DISCOVER_PARALLEL:-1}" = 1 ]; then
+  discover &
+  discover_pid=$!
+else
+  discover || exit $?
+fi
+
+build() {
+  go test -trimpath -c -vet=all -n=false -o "$1/" "${build_flags[@]}" "$package_pattern"
+}
+
+build_cached() {
+  [ "${QC_BINARY_CACHE:-1}" = 1 ] && [ -n "${QC_BIN_DIR:-}" ] || return 1
+  local key target
+  key=$(printf '%s\0' "$package_pattern" "${QC_RACE:-0}" | sha256sum)
+  target=$QC_BIN_DIR/${key%% *}
+  mkdir -p "$target/bin" || return 1
+  snapshot=$(mktemp -d "$target/run.XXXXXXXX") || return 1
+  (
+    flock -x 9 || exit 1
+    # Go checks the linked binaries' build IDs and still vets the current sources.
+    build "$target/bin" || exit $?
+    # Keep this run's binaries even if another build replaces the cached files.
+    cp -al "$target/bin/." "$snapshot/"
+  ) 9>"$target/lock"
+}
+
 phase build_start
-go test -trimpath -c -vet=all -o "$scratch/bin/" "${build_flags[@]}" "$package_pattern" >"$out/build.log" 2>&1
-build_rc=$?
+bin_dir=$scratch/bin
+if build_cached >"$out/cached-build.log" 2>&1; then
+  bin_dir=$snapshot
+  build_rc=0
+  phase build_output persistent
+else
+  # Fresh outputs after failure let diagnostics distinguish packages that built.
+  build "$bin_dir" >"$out/build.log" 2>&1
+  build_rc=$?
+  phase build_output private
+fi
 phase build_end "$build_rc"
-wait "$discover_pid" || exit $?
+[ -z "${discover_pid:-}" ] || wait "$discover_pid" || exit $?
 
 run_shard() {
   local lane=$1 n=0 pkg ip dir bin status tmp
   while IFS=$'\t' read -r pkg ip dir; do
     ((n+=1))
     [ "$(((n-1)%shards+1))" -eq "$lane" ] || continue
-    bin=$scratch/bin/${ip##*/}.test
+    bin=$bin_dir/${ip##*/}.test
     phase package_start "$pkg"
     if [ ! -x "$bin" ]; then
       {

@@ -119,7 +119,7 @@ engine() {
   export GOMAXPROCS=$WORKERS
   case $EFFECTIVE_ENGINE in
     local)
-      (cd "$ROOT" && GOTOOLCHAIN=local GOCACHE="$cache/build" GOPATH="$cache/gopath" \
+      (cd "$ROOT" && GOTOOLCHAIN=local GOCACHE="$cache/build" GOPATH="$cache/gopath" QC_BIN_DIR="$cache/bin" \
         timeout -k 5 "$TIMEOUT" scripts/test-engine "$RUN") >"$RUN/engine.log" 2>&1
       ENGINE_RC=$?
       ;;
@@ -130,6 +130,7 @@ engine() {
         -u "$(id -u):$(id -g)" -e HOME=/tmp -e GOTOOLCHAIN=local \
         -e GOPATH=/gp -e GOMODCACHE=/gp/pkg/mod -e GOCACHE=/gc -e GOPROXY=off -e GOFLAGS=-buildvcs=false \
         -e QC_SHARDS -e QC_TEST_PARALLEL -e QC_TIMEOUT -e QC_RUN_RE -e QC_RACE -e QC_PACKAGE \
+        -e QC_BINARY_CACHE -e QC_DISCOVER_PARALLEL -e QC_BIN_DIR=/gc/bin \
         -e QUOLLCALL_LOAD -e QUOLLCALL_CALIBRATE \
         --memory "${MEM_MB}m" --cpus "$WORKERS" -e GOMAXPROCS -v "$ROOT:/src:ro" -w /src \
         -v "$cache/gopath:/gp" -v "$cache/build:/gc" "${opts[@]}" -v "$RUN:/out" "$IMAGE" \
@@ -144,6 +145,7 @@ engine() {
   # Assemble after the engine exits, including any logs it wrote before a kill.
   {
     cat "$RUN/engine.log"
+    [ ! -f "$RUN/cached-build.log" ] || cat "$RUN/cached-build.log"
     [ ! -f "$RUN/build.log" ] || cat "$RUN/build.log"
     if [ -f "$PKGS" ]; then
       local n=0 pkg
@@ -320,6 +322,7 @@ COMMAND=scripts/test
   echo "filter=${RUN_RE:-<all>}"; echo "package=${QC_PACKAGE:-./...}"; echo "engine=$EFFECTIVE_ENGINE"; echo "image=$IMAGE"; echo "race=${QC_RACE:-0}"; echo "engine_exit=$ENGINE_RC"; echo "format_exit=$FORMAT_RC"; echo "timeout_s=$TIMEOUT"
   echo "timed_out=$TIMED_OUT"; echo "elapsed_s=$ELAPSED"; echo "cpus=$(cpus)"; echo "workers=$WORKERS"; echo "mem_mb=$MEM_MB"; echo "tmpfs_mb=$TMPFS_MB"
   echo "ram_kb=$RAM_KB"; echo "shards=$SHARDS"; echo "test_parallel=$TEST_PARALLEL"
+  echo "binary_cache=${QC_BINARY_CACHE:-1}"; echo "discover_parallel=${QC_DISCOVER_PARALLEL:-1}"
   echo "host=$(uname -srmo 2>/dev/null || echo unknown)"
   echo "disk=$(df -Pk "$ROOT" 2>/dev/null | tail -n 1 | awk '{print "size_kb="$2 ",available_kb="$4}')"
   echo "docker_version=$(docker version --format '{{.Server.Version}}' 2>/dev/null || echo unavailable)"

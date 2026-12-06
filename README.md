@@ -128,8 +128,12 @@ the detected CPU count. Set concurrency to `1` for serial execution. The
 runner records discovery, build, per-package, test, and formatting timings.
 
 The engine compiles and vets packages in one cached
-`go test -c -vet=all` operation, then runs package binaries in configurable lanes. Container `/tmp`
-is tmpfs by default. Set `QC_MEM_MB` to change the memory limit (default half
+`go test -c -vet=all` operation while discovering package lanes. Set
+`QC_DISCOVER_PARALLEL=0` to run discovery first. Go uses stable output paths
+to reuse unchanged test binaries alongside its module and build caches.
+Each run executes the selected test bodies. Set `QC_BINARY_CACHE=0` for a
+private binary output directory. Container `/tmp` is tmpfs by default.
+Set `QC_MEM_MB` to change the memory limit (default half
 the detected RAM), `QC_TMPFS_MB` to change scratch (`0` disables tmpfs), and
 `QC_CACHE` to change the module/build cache (default `../.build-cache`).
 The `internal/server` tests use private `t.TempDir()` databases and `httptest`
