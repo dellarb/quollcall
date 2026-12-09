@@ -532,8 +532,12 @@ func (a *Admin) feedbackPage(w http.ResponseWriter, r *http.Request, p Product) 
 	if err != nil {
 		return err
 	}
-	if _, err := a.store.db.ExecContext(r.Context(), "UPDATE feedback SET status='read' WHERE product=? AND id=? AND status='new'", p.Slug, id); err != nil {
-		return err
+	// Opening a message marks it read for callers who may write; a read-only
+	// token only ever renders it.
+	if writable, _ := r.Context().Value(sessionWriteKey{}).(bool); writable {
+		if _, err := a.store.db.ExecContext(r.Context(), "UPDATE feedback SET status='read' WHERE product=? AND id=? AND status='new'", p.Slug, id); err != nil {
+			return err
+		}
 	}
 	f, err := a.store.feedbackItem(r.Context(), p.Slug, id)
 	if err != nil {

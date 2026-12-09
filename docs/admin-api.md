@@ -91,7 +91,10 @@ counts, formats and token expiry.
 A read-only token can also browse the operator dashboard by sending its
 `Authorization: Bearer` header. The same token limits apply: the pages render
 with a read-only notice, write controls are omitted, and any write request
-answers 403 `read_only_token` rather than a generic failure. A browser without
+answers 403 `read_only_token` rather than a generic failure. Opening a
+feedback message marks it read for a browser sign-in or a read/write token,
+as before; for a read-only token the page renders only and the message
+stays unread. A browser without
 a sign-in session still gets the sign-in page. A read/write token sees the
 writable dashboard, including its API token page, so treat one as an operator
 credential. Sessions and sign-in throttling are described in [limits](limits.md).

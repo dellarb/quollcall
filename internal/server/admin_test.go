@@ -465,3 +465,41 @@ func TestReadOnlyTokenDashboard(t *testing.T) {
 		t.Fatalf("operator defaults: %d %s", w.Code, w.Body)
 	}
 }
+
+// Opening a feedback message marks it read for callers who may write, but a
+// read-only token only ever renders it: its GET must not change the status.
+func TestReadOnlyTokenFeedbackRenderOnly(t *testing.T) {
+	beginParallel(t)
+	s, now := fixture(t)
+	a := adminFixture(t, s)
+	h, _ := NewIngest(s, "", testLimits)
+	key := newKey(t)
+	status(t, h, signed(t, protocol.FeedbackPath, envelope(t, key, "demo", now, feedbackData), key), 201, "accepted")
+	ctx := context.Background()
+	reader, err := s.createToken(ctx, "reader", false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer, err := s.createToken(ctx, "writer", true, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(want string, unread int) {
+		t.Helper()
+		item, err := s.feedbackItem(ctx, "demo", 1)
+		if err != nil || item.Status != want || scalar(t, s, "SELECT count(*) FROM feedback WHERE status='new'") != unread {
+			t.Fatalf("status = %q, want %q, unread %d: %v", item.Status, want, unread, err)
+		}
+	}
+	path := "/products/demo/feedback/1"
+	check("new", 1)
+	status(t, a, bearerAt("GET", path, reader, ""), 200, "read-only API token")
+	check("new", 1)
+	refusal := call(a, bearerAt("POST", path, reader, "op=archive"))
+	if refusal.Code != 403 || refusal.Body.String() != "read only token\n" {
+		t.Fatalf("read-only feedback POST: %d %q", refusal.Code, refusal.Body.String())
+	}
+	check("new", 1)
+	status(t, a, bearerAt("GET", path, writer, ""), 200, "")
+	check("read", 0)
+}

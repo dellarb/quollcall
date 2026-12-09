@@ -20,8 +20,11 @@ type sessionCSRFKey struct{}
 // request, so the sessions page can mark it.
 type sessionIDKey struct{}
 
-// sessionWriteKey marks a Bearer-authenticated dashboard request with the
-// token's access level: true for read and write, false for read only.
+// sessionWriteKey carries a dashboard request's access level: true for a
+// browser sign-in and for a read/write Bearer token, false for a read-only
+// Bearer token. Handlers that would change stored data on a GET (opening a
+// feedback message marks it read) must check it and stay render-only when
+// it is false.
 type sessionWriteKey struct{}
 
 func cookieValue(r *http.Request, name string) string {
