@@ -110,29 +110,57 @@ func NewIngest(store *Store, proxies string, limits IngestLimits) (*Ingest, erro
 	}
 	h := &Ingest{store: store, limits: limits, slots: make(chan struct{}, limits.Concurrent),
 		peers: make(map[netip.Addr]*peerHistory), clients: make(map[netip.Addr][]int64)}
-	if strings.TrimSpace(proxies) != "" {
-		for _, value := range strings.Split(proxies, ",") {
-			p, err := netip.ParsePrefix(strings.TrimSpace(value))
-			if err != nil || p.Bits() == 0 || len(h.trusted) >= 16 {
-				return nil, errors.New("invalid trusted proxy CIDR configuration")
-			}
-			h.trusted = append(h.trusted, p)
-		}
+	trusted, err := parseTrustedProxies(proxies)
+	if err != nil {
+		return nil, err
 	}
+	h.trusted = trusted
 	return h, nil
 }
 
-// peer returns the rate-limit key for a request. IPv6 clients are grouped by
-// /64 because one host can freely rotate addresses inside its prefix.
-func (h *Ingest) peer(r *http.Request) netip.Addr {
-	ip := h.remote(r)
+// parseTrustedProxies parses a proxy CIDR list: at most 16 exact ranges,
+// none of them /0. Shared by ingestion and the admin listener so one
+// configuration governs both.
+func parseTrustedProxies(value string) ([]netip.Prefix, error) {
+	var trusted []netip.Prefix
+	if strings.TrimSpace(value) == "" {
+		return trusted, nil
+	}
+	for _, part := range strings.Split(value, ",") {
+		p, err := netip.ParsePrefix(strings.TrimSpace(part))
+		if err != nil || p.Bits() == 0 || len(trusted) >= 16 {
+			return nil, errors.New("invalid trusted proxy CIDR configuration")
+		}
+		trusted = append(trusted, p)
+	}
+	return trusted, nil
+}
+
+// peerKey returns the rate-limit key for a client address. IPv6 clients are
+// grouped by /64 because one host can freely rotate addresses inside its
+// prefix.
+func peerKey(ip netip.Addr) netip.Addr {
 	if ip.Is6() {
 		return netip.PrefixFrom(ip, 64).Masked().Addr()
 	}
 	return ip
 }
 
+// peer returns the rate-limit key for a request.
+func (h *Ingest) peer(r *http.Request) netip.Addr {
+	return peerKey(h.remote(r))
+}
+
 func (h *Ingest) remote(r *http.Request) netip.Addr {
+	return clientIP(r, h.trusted)
+}
+
+// clientIP returns the client address for a request: the TCP peer, unless
+// the peer is a configured trusted proxy, in which case the forwarded chain
+// is walked from the nearest proxy to the first untrusted address. An
+// untrusted peer cannot spoof its address through the header, and a
+// malformed chain falls back to the peer.
+func clientIP(r *http.Request, trusted []netip.Prefix) netip.Addr {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		host = r.RemoteAddr
@@ -140,7 +168,7 @@ func (h *Ingest) remote(r *http.Request) netip.Addr {
 	ip, _ := netip.ParseAddr(host)
 	ip = ip.Unmap().WithZone("")
 	isTrusted := func(ip netip.Addr) bool {
-		return slices.ContainsFunc(h.trusted, func(p netip.Prefix) bool { return p.Contains(ip) })
+		return slices.ContainsFunc(trusted, func(p netip.Prefix) bool { return p.Contains(ip) })
 	}
 	if !isTrusted(ip) {
 		return ip
