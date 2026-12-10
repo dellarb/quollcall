@@ -110,7 +110,11 @@ func Fingerprint(public ed25519.PublicKey) string {
 
 func RandomID() string {
 	var raw [16]byte
-	rand.Read(raw[:])
+	// The signature carries no error and callers cannot mint a weaker ID
+	// instead, so a broken entropy source is fatal rather than silent.
+	if _, err := rand.Read(raw[:]); err != nil {
+		panic(err)
+	}
 	return hex.EncodeToString(raw[:])
 }
 

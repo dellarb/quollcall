@@ -103,7 +103,9 @@ func (c *Client) prepare(ctx context.Context, difficulty int) (ed25519.PrivateKe
 	key, err := identity(path)
 	if errors.Is(err, os.ErrNotExist) {
 		seed := make([]byte, ed25519.SeedSize)
-		rand.Read(seed)
+		if _, err := rand.Read(seed); err != nil {
+			return nil, 0, err
+		}
 		if err := atomicFile(c.directory, "identity", seed, true); err != nil {
 			return nil, 0, err
 		}
@@ -120,7 +122,9 @@ func (c *Client) prepare(ctx context.Context, difficulty int) (ed25519.PrivateKe
 		return key, prior.Nonce, nil
 	}
 	var start [8]byte
-	rand.Read(start[:])
+	if _, err := rand.Read(start[:]); err != nil {
+		return nil, 0, err
+	}
 	budget := min(c.config.MaxProofHashes, uint64(8)<<difficulty)
 	nonce, err := protocol.Grind(ctx, c.config.Product, pub, difficulty, binary.BigEndian.Uint64(start[:]), budget)
 	if err != nil {

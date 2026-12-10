@@ -56,7 +56,9 @@ func HashPassword(password []byte) (string, error) {
 		return "", errors.New("password must be 12 to 1024 bytes")
 	}
 	salt := make([]byte, 16)
-	rand.Read(salt)
+	if _, err := rand.Read(salt); err != nil {
+		return "", err
+	}
 	digest := argon2.IDKey(password, salt, 3, 65536, 2, 32)
 	return fmt.Sprintf("$argon2id$v=19$m=65536,t=3,p=2$%s$%s",
 		base64.RawStdEncoding.EncodeToString(salt), base64.RawStdEncoding.EncodeToString(digest)), nil
@@ -176,7 +178,9 @@ func (s *Store) createToken(ctx context.Context, name string, write bool, expire
 		return "", errInvalid
 	}
 	random := make([]byte, 32)
-	rand.Read(random)
+	if _, err := rand.Read(random); err != nil {
+		return "", err
+	}
 	secret := "qc_" + base64.RawURLEncoding.EncodeToString(random)
 	digest := sha256.Sum256([]byte(secret))
 	result, err := s.db.ExecContext(ctx, `INSERT INTO admin_tokens(id,name,hash,writable,created,expires)
