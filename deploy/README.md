@@ -61,9 +61,12 @@ not only the Compose mapping. The image repeats the same check every 15
 seconds after a 5-second start period.
 
 Sign in to the private admin interface and create your first product. Use
-**Sign out** in the header to end the current browser session. Sessions live in
-memory, expire eight hours after sign-in, are capped at 256 active sessions and
-are cleared on service restart; a new sign-in beyond the cap answers 503.
+**Sign out** in the header to end the current browser session. Sessions are
+stored in the database (only a hash of the cookie token, so sign-ins survive
+a restart), expire after 12 hours without activity and at most 24 hours
+after sign-in (7 days of quiet and at most 30 days when Keep me signed in
+is ticked), and are capped at 256 active sessions; a new sign-in beyond the
+cap answers 503.
 Restart the service to apply a username or password change.
 [Open the loopback dashboard](http://127.0.0.1:8081/)
 
@@ -90,7 +93,11 @@ this means one shared IP bucket. To use the proxy-provided client IP instead,
 configure its exact trusted CIDR in `QUOLLCALL_TRUSTED_PROXIES` and ensure the
 proxy sanitizes or correctly appends `X-Forwarded-For`, with direct access to
 the backend restricted. The collector walks the chain from the nearest trusted
-proxy to the first untrusted address and keeps IPs only in memory. Up to 16
+proxy to the first untrusted address and keeps IPs only in memory. The same
+list keys the private sign-in throttle by client address, so a sign-in flood
+from one source cannot lock the operator out from another; behind a proxy
+that is not listed (or does not forward the address) sign-ins share the
+proxy's bucket instead. Up to 16
 ranges are accepted and none may be `/0`; a chain longer than 1,024 bytes or
 16 hops is ignored, falling back to the peer address.
 If edge controls can enforce the desired client limits, prefer minimizing

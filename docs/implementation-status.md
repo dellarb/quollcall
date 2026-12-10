@@ -134,7 +134,8 @@ Status: in progress.
   Station Timetable design. Operators return to the page and filters they
   opened, and can sign out from the dashboard header.
 - Sessions are held in memory for up to eight hours, capped at 256 active
-  sessions, and cleared at restart. Sign-out revokes the current session.
+  sessions, and cleared at restart. (Superseded — sessions are now stored in
+  the database; see [limits](limits.md).) Sign-out revokes the current session.
   Login keeps the existing Argon2id verification and throttling. Browser
   forms use same-origin checks and a CSRF token tied to the login form or
   session. HTTPS origins get Secure cookies, including behind a configured
@@ -242,9 +243,10 @@ is superseded by this file.
   rows in one transaction. The confirmation matches the display name, as
   requested, not the slug.
 - **Read-only tokens in the dashboard:** a Bearer token browses the same pages
-  as the operator, with a notice, no write forms and 403 `read_only_token` on
-  any write. A read/write token sees the writable dashboard, including token
-  management, so it is an operator credential.
+  as the operator, with a notice, no write forms, 403 `read_only_token` on
+  any write, and opening a feedback message does not mark it read. A
+  read/write token sees the writable dashboard, including token management
+  and ending any or all sessions, so it is an operator credential.
 - **Automatic delivery logging:** the SDK and Python client record whether
   automatic telemetry was accepted, never payloads or identities.
 - **Favicon:** an inline SVG yellow square with an ink outline and a black Q,

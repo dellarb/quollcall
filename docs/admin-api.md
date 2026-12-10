@@ -94,10 +94,17 @@ with a read-only notice, write controls are omitted, and any write request
 answers 403 `read_only_token` rather than a generic failure. Opening a
 feedback message marks it read for a browser sign-in or a read/write token,
 as before; for a read-only token the page renders only and the message
-stays unread. A browser without
-a sign-in session still gets the sign-in page. A read/write token sees the
-writable dashboard, including its API token page, so treat one as an operator
-credential. Sessions and sign-in throttling are described in [limits](limits.md).
+stays unread. A read-only token can read every dashboard page, including
+the API tokens page (token names and access levels, never a secret, which is
+shown only when a token is created), the Sessions page, and the system
+pages. Connector settings render names, types and topics but never stored
+secret or endpoint URL values, only an unchanged placeholder. A browser
+without a sign-in session still gets the sign-in page. A read/write token
+sees the writable dashboard, including its API token page, so treat one as
+an operator credential: from the dashboard it can create and revoke tokens
+and end any session, including signing out every device at once, without a
+CSRF token because a Bearer header is not ambient browser authority.
+Sessions and sign-in throttling are described in [limits](limits.md).
 
 The **Sessions** page lists the browsers currently signed in, with their
 device, address and times, and can end any of them. Sign-ins are stored in the
