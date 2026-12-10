@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -19,6 +20,7 @@ import (
 type Admin struct {
 	store       *Store
 	operator    *operatorAuth
+	trusted     []netip.Prefix
 	origin      string
 	publicURL   string
 	apiMux      *http.ServeMux
@@ -27,7 +29,7 @@ type Admin struct {
 	notifier    *Notifier
 }
 
-func NewAdmin(store *Store, user, hash, origin string) (*Admin, error) {
+func NewAdmin(store *Store, user, hash, origin, proxies string) (*Admin, error) {
 	operator, err := newOperatorAuth(user, hash)
 	if err != nil {
 		return nil, err
@@ -35,7 +37,11 @@ func NewAdmin(store *Store, user, hash, origin string) (*Admin, error) {
 	if origin != "" && !validOrigin(origin) {
 		return nil, errors.New("invalid QUOLLCALL_ADMIN_ORIGIN")
 	}
-	a := &Admin{store: store, operator: operator, origin: origin, apiMux: http.NewServeMux(), uiMux: http.NewServeMux()}
+	trusted, err := parseTrustedProxies(proxies)
+	if err != nil {
+		return nil, err
+	}
+	a := &Admin{store: store, operator: operator, trusted: trusted, origin: origin, apiMux: http.NewServeMux(), uiMux: http.NewServeMux()}
 	a.apiRoutes()
 	a.uiRoutes()
 	return a, nil

@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -66,7 +67,9 @@ type operatorAuth struct {
 	username [32]byte
 	slots    chan struct{}
 	mu       sync.Mutex
-	recent   []time.Time
+	// recent holds attempt times per source address, so a flood from one
+	// caller cannot lock the operator out from another.
+	recent map[netip.Addr][]time.Time
 }
 
 func newOperatorAuth(user, encoded string) (*operatorAuth, error) {
@@ -80,7 +83,8 @@ func newOperatorAuth(user, encoded string) (*operatorAuth, error) {
 	if err != nil {
 		return nil, errors.New("invalid QUOLLCALL_ADMIN_HASH")
 	}
-	return &operatorAuth{username: sha256.Sum256([]byte(user)), password: hash, slots: make(chan struct{}, 2)}, nil
+	return &operatorAuth{username: sha256.Sum256([]byte(user)), password: hash, slots: make(chan struct{}, 2),
+		recent: make(map[netip.Addr][]time.Time)}, nil
 }
 
 func privateHeaders(w http.ResponseWriter) {
@@ -92,26 +96,47 @@ func privateHeaders(w http.ResponseWriter) {
 	h.Set("Referrer-Policy", "same-origin")
 }
 
-const loginRetrySeconds = 10
+const (
+	loginRetrySeconds = 10
+	// loginAttemptsPerSource caps sign-in attempts from one source address
+	// within the retry window.
+	loginAttemptsPerSource = 30
+	// maxLoginSources bounds tracked throttle keys. Entries are pruned on
+	// every check, so the bound is only reached by a flood of distinct
+	// sources inside one window; a new source beyond it is refused rather
+	// than tracked without limit.
+	maxLoginSources = 4096
+)
 
-func (a *operatorAuth) check(user, password string) int {
+func (a *operatorAuth) check(user, password string, source netip.Addr) int {
 	if user == "" || password == "" || len(password) > 1024 || len(user) > 128 {
 		return http.StatusUnauthorized
 	}
 	a.mu.Lock()
 	now := time.Now()
-	at := 0
-	for at < len(a.recent) && now.Sub(a.recent[at]) >= loginRetrySeconds*time.Second {
-		at++
+	window := loginRetrySeconds * time.Second
+	for key, times := range a.recent {
+		at := 0
+		for at < len(times) && now.Sub(times[at]) >= window {
+			at++
+		}
+		if at == len(times) {
+			delete(a.recent, key)
+		} else if at > 0 {
+			a.recent[key] = times[at:]
+		}
 	}
-	a.recent = a.recent[at:]
-	if len(a.recent) >= 30 {
+	if len(a.recent[source]) >= loginAttemptsPerSource {
+		a.mu.Unlock()
+		return http.StatusTooManyRequests
+	}
+	if _, known := a.recent[source]; !known && len(a.recent) >= maxLoginSources {
 		a.mu.Unlock()
 		return http.StatusTooManyRequests
 	}
 	select {
 	case a.slots <- struct{}{}:
-		a.recent = append(a.recent, now)
+		a.recent[source] = append(a.recent[source], now)
 		a.mu.Unlock()
 	default:
 		a.mu.Unlock()

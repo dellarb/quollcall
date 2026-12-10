@@ -30,7 +30,7 @@ func adminFixture(t testing.TB, s *Store) *Admin {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := NewAdmin(s, testUser, hash, testOrigin)
+	a, err := NewAdmin(s, testUser, hash, testOrigin, "")
 	if err != nil {
 		t.Fatal(err)
 	}

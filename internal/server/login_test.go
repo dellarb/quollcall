@@ -6,6 +6,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"strings"
 	"testing"
@@ -147,5 +148,80 @@ func TestOperatorLoginReturnPath(t *testing.T) {
 	const target = "/products/demo/feedback?status=new&limit=20"
 	if got := loginTarget(target); got != target {
 		t.Errorf("loginTarget(%q) = %q", target, got)
+	}
+}
+
+// The sign-in throttle is keyed by source address: a flood from one source
+// must not lock the operator out from another. Floods are seeded directly
+// (as TestOperatorSignIn fills the password slots) so the test does not run
+// thirty production-cost password checks.
+func TestLoginThrottlePerSource(t *testing.T) {
+	beginParallel(t)
+	s, _ := fixture(t)
+	a := adminFixture(t, s)
+	seed := func(a *Admin, source string, age time.Duration) {
+		t.Helper()
+		a.operator.mu.Lock()
+		defer a.operator.mu.Unlock()
+		times := make([]time.Time, loginAttemptsPerSource)
+		for i := range times {
+			times[i] = time.Now().Add(-age)
+		}
+		a.operator.recent[netip.MustParseAddr(source)] = times
+	}
+	w := call(a, formRequest("GET", "/login", nil))
+	login := responseCookie(t, w, loginCookie)
+	signIn := func(a *Admin, remote, forwarded, password string) *httptest.ResponseRecorder {
+		t.Helper()
+		r := formRequest("POST", "/login", url.Values{
+			"_csrf": {login.Value}, "username": {testUser}, "password": {password},
+		})
+		r.AddCookie(login)
+		r.RemoteAddr = remote
+		if forwarded != "" {
+			r.Header.Set("X-Forwarded-For", forwarded)
+		}
+		return call(a, r)
+	}
+	flood, other, stale := "198.51.100.7:4321", "198.51.100.9:4321", "198.51.100.11:4321"
+	seed(a, "198.51.100.7", 0)
+	seed(a, "198.51.100.11", (loginRetrySeconds+1)*time.Second)
+	// The flooded source is refused even with the correct password.
+	w = signIn(a, flood, "", testPassword)
+	if w.Code != http.StatusTooManyRequests || w.Header().Get("Retry-After") != "10" {
+		t.Fatalf("flooded source: %d %v", w.Code, w.Header())
+	}
+	// Another source is unaffected: wrong password is a plain failure, and
+	// the correct password signs in.
+	if w = signIn(a, other, "", "wrong-password"); w.Code != http.StatusUnauthorized {
+		t.Fatalf("other source wrong password: %d", w.Code)
+	}
+	if w = signIn(a, other, "", testPassword); w.Code != http.StatusSeeOther {
+		t.Fatalf("other source correct password: %d %s", w.Code, w.Body)
+	}
+	responseCookie(t, w, sessionCookie)
+	// Attempts older than the window no longer throttle their source.
+	if w = signIn(a, stale, "", testPassword); w.Code != http.StatusSeeOther {
+		t.Fatalf("stale flood: %d %s", w.Code, w.Body)
+	}
+	// Behind a trusted proxy the forwarded client address is the key, and an
+	// untrusted peer cannot spoof its way into another client's bucket.
+	hash, err := testHash()
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxyAdmin, err := NewAdmin(s, testUser, hash, testOrigin, "203.0.113.0/24")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed(proxyAdmin, "198.51.100.8", 0)
+	if w = signIn(proxyAdmin, "203.0.113.9:4000", "198.51.100.8", testPassword); w.Code != http.StatusTooManyRequests {
+		t.Fatalf("trusted proxy flooded client: %d", w.Code)
+	}
+	if w = signIn(proxyAdmin, "203.0.113.9:4000", "198.51.100.10", testPassword); w.Code != http.StatusSeeOther {
+		t.Fatalf("trusted proxy other client: %d %s", w.Code, w.Body)
+	}
+	if w = signIn(proxyAdmin, "198.51.100.12:4321", "198.51.100.8", testPassword); w.Code != http.StatusSeeOther {
+		t.Fatalf("untrusted peer spoofing forwarded address: %d %s", w.Code, w.Body)
 	}
 }

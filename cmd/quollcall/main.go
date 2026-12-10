@@ -144,7 +144,8 @@ func run() error {
 			*setting.value = n
 		}
 	}
-	ingest, err := server.NewIngest(store, os.Getenv("QUOLLCALL_TRUSTED_PROXIES"), limits)
+	proxies := os.Getenv("QUOLLCALL_TRUSTED_PROXIES")
+	ingest, err := server.NewIngest(store, proxies, limits)
 	if err != nil {
 		return err
 	}
@@ -157,7 +158,7 @@ func run() error {
 		return errors.New("QUOLLCALL_LOG_LEVEL must be off or access")
 	}
 	public := server.HTTP(env("QUOLLCALL_PUBLIC_ADDR", ":8080"), server.Public(publicHandler, store))
-	admin, err := server.NewAdmin(store, os.Getenv("QUOLLCALL_ADMIN_USER"), hash, os.Getenv("QUOLLCALL_ADMIN_ORIGIN"))
+	admin, err := server.NewAdmin(store, os.Getenv("QUOLLCALL_ADMIN_USER"), hash, os.Getenv("QUOLLCALL_ADMIN_ORIGIN"), proxies)
 	if err != nil {
 		return err
 	}

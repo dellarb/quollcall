@@ -27,7 +27,7 @@ func TestAdminHash(t *testing.T) {
 	hash, err := adminHash()
 	testsupport.True(t, err == nil, "plain password rejected: %v", err)
 	testsupport.True(t, strings.HasPrefix(hash, "$argon2id$v=19$"), "password not hashed: %q", hash)
-	_, err = server.NewAdmin(nil, "operator", hash, "")
+	_, err = server.NewAdmin(nil, "operator", hash, "", "")
 	testsupport.True(t, err == nil, "hash from password not accepted by admin: %v", err)
 
 	t.Setenv("QUOLLCALL_ADMIN_HASH", hash)

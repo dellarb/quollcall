@@ -63,7 +63,7 @@ feedback action accepts at most 200 selected rows.
 | Session lifetime, “Keep me signed in” | 7 days without activity, and at most 30 days after sign-in |
 | Session storage | a database row holding a SHA-256 of the cookie token, so sign-ins survive a restart |
 | Active sessions | 256 (a new sign-in then answers 503) |
-| Sign-in attempts | 30 per 10 seconds, with at most 2 concurrent password checks |
+| Sign-in attempts | 30 per 10 seconds per source address (TCP peer, or the forwarded client address when the peer is a configured trusted proxy; IPv6 grouped by /64), with at most 2 concurrent password checks server-wide |
 | Throttled retry | 10 seconds (`Retry-After`) |
 | Sign-in form token | 15 minutes |
 | Last-seen accuracy | written at most once a minute per session |

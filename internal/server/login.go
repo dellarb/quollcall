@@ -82,7 +82,7 @@ func (a *Admin) login(w http.ResponseWriter, r *http.Request) {
 		if len(user) <= 128 {
 			view.Username = user
 		}
-		status = a.operator.check(user, r.PostForm.Get("password"))
+		status = a.operator.check(user, r.PostForm.Get("password"), peerKey(clientIP(r, a.trusted)))
 		switch status {
 		case http.StatusOK:
 			// A fresh token every time keeps a fixed-up session id worthless.
